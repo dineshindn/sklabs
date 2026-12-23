@@ -1,0 +1,148 @@
+@import 'tailwindcss';
+@import '../theme/theme.css';
+@import './animations.css';
+
+@font-face {
+  font-family: 'Funnel Display Variable';
+  src: url('@fontsource-variable/funnel-display/files/funnel-display-latin-wght-normal.woff2') format('woff2-variations');
+  font-weight: 300 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Figtree Variable';
+  src: url('@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2') format('woff2-variations');
+  font-weight: 300 900;
+  font-display: swap;
+}
+/* Metric-matched fallbacks, so the font swap does not shift the layout. */
+@font-face {
+  font-family: 'Funnel Fallback';
+  src: local('Arial');
+  size-adjust: 99%;
+  ascent-override: 96%;
+  descent-override: 25%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Figtree Fallback';
+  src: local('Arial');
+  size-adjust: 100%;
+  ascent-override: 95%;
+  descent-override: 25%;
+  line-gap-override: 0%;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 5.5rem;
+    -webkit-text-size-adjust: 100%;
+    background: var(--color-ink-950);
+    color-scheme: dark;
+  }
+  body {
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  button,
+  [role='button'],
+  summary,
+  select {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ice);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+  ::selection {
+    background: var(--color-brand);
+    color: white;
+  }
+}
+
+/* The two voices of the display face: large headlines, and titles inside panels. */
+@utility font-display {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+@utility font-title {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+/* Glass without backdrop blur, which would have to be redone on every galaxy frame. */
+@utility panel {
+  background: color-mix(in oklab, var(--color-ink-900) 86%, transparent);
+  border: 1px solid var(--color-edge);
+  border-radius: var(--radius-panel);
+}
+/* Clear enough for a planet to show through. */
+@utility glass {
+  background: linear-gradient(160deg, rgb(130 165 255 / 0.12), rgb(20 30 70 / 0.3) 60%);
+  border: 1px solid var(--color-edge);
+  border-radius: var(--radius-panel);
+}
+@utility shell {
+  width: min(86rem, 100% - 2.5rem);
+  margin-inline: auto;
+  @media (width >= 48rem) {
+    width: min(86rem, 100% - 5rem);
+  }
+}
+@utility section-pad {
+  padding-block: clamp(5.5rem, 3.5rem + 7.5vw, 11rem);
+}
+
+/* Range input for the before/after comparison. */
+.scale-slider {
+  --track: linear-gradient(to right, var(--color-brand) var(--value), rgb(255 255 255 / 0.18) var(--value));
+  appearance: none;
+  width: 100%;
+  height: 2.75rem;
+  background: transparent;
+  cursor: grab;
+}
+.scale-slider:active {
+  cursor: grabbing;
+}
+.scale-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--track);
+}
+.scale-slider::-moz-range-track {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--track);
+}
+.scale-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 2rem;
+  height: 2rem;
+  margin-top: -13px;
+  border-radius: 50%;
+  border: 7px solid white;
+  background: var(--color-brand);
+  box-shadow: 0 6px 20px rgb(4 11 28 / 0.5);
+}
+.scale-slider::-moz-range-thumb {
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 50%;
+  border: 7px solid white;
+  background: var(--color-brand);
+}

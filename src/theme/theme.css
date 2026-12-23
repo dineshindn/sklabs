@@ -1,0 +1,57 @@
+/*
+ * SK Labs design tokens. Tailwind generates utilities from these
+ * (bg-ink-900, text-brand-soft, font-display ...) and exposes each as a CSS variable.
+ *
+ * Every page sits on one galaxy, so there is a single dark theme. Blue and cyan
+ * come from the logo; the warm "sun" is the light at the centre of the galaxy.
+ */
+@theme {
+  --font-sans: 'Figtree Variable', 'Figtree Fallback', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: 'Funnel Display Variable', 'Funnel Fallback', ui-sans-serif, system-ui, sans-serif;
+
+  --color-ink-950: #040611;
+  --color-ink-900: #090e22;
+
+  --color-brand: #1766ff;
+  --color-brand-deep: #0f52d9;
+  --color-brand-soft: #82b0ff;
+  --color-ice: #62dcff;
+  --color-sun: #ffcf8a;
+
+  --color-text: #eef2ff;
+  --color-text-soft: #b6c2e2;
+  --color-edge: rgb(150 178 255 / 0.18);
+  --color-danger: #ff9aa8;
+
+  /* One accent per service; each passes AA as text on the ink colours. */
+  --color-eng: #82b0ff;
+  --color-ai: #bba6ff;
+  --color-sec: #5cd9fb;
+  --color-aca: #6be6bb;
+
+  --breakpoint-xs: 26rem;
+
+  --radius-panel: 1.75rem;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --text-sm: 0.95rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.6;
+  --text-lg: 1.2rem;
+  --text-lg--line-height: 1.5;
+  --text-xl: 1.4rem;
+  --text-xl--line-height: 1.35;
+  --text-2xl: 1.7rem;
+  --text-2xl--line-height: 1.25;
+
+  --text-hero: clamp(2.85rem, 1.3rem + 5.3vw, 6.6rem);
+  --text-hero--line-height: 0.95;
+  --text-title: clamp(2.3rem, 1.4rem + 3.1vw, 4.6rem);
+  --text-title--line-height: 1;
+  --text-heading: clamp(1.75rem, 1.3rem + 1.5vw, 2.7rem);
+  --text-heading--line-height: 1.1;
+  --text-lead: clamp(1.15rem, 1.05rem + 0.45vw, 1.45rem);
+  --text-lead--line-height: 1.55;
+}

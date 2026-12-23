@@ -1,0 +1,13 @@
+{
+  "name": "SK Labs — Skills & Knowledge Labs",
+  "short_name": "SK Labs",
+  "description": "AI-first engineering, enterprise AI transformation, cyber security and future-ready skills.",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#040611",
+  "theme_color": "#040611",
+  "icons": [
+    { "src": "/assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/assets/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
