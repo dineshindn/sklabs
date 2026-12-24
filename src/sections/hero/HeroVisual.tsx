@@ -64,7 +64,7 @@ export function HeroVisual({ heroRef }: { heroRef: RefObject<HTMLElement | null>
 
   return (
     <div ref={ref} className="relative size-full">
-      <Formation shape="galaxy" colors="galaxy" tilt={0.62} roll={-0.3} scale={1.22} sun className="absolute inset-[4%]" />
+      <Formation shape="galaxy" colors="galaxy" tilt={0.7} roll={-0.3} scale={1.02} sun className="absolute inset-[4%]" />
       <div aria-hidden className="pointer-events-none absolute top-1/2 left-1/2 aspect-square w-[62%] max-w-[36rem] -translate-1/2">
         <img
           src={starPoster}

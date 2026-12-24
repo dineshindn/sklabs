@@ -46,7 +46,7 @@ src/
     navigation/      Navbar, services menu, mobile menu, breadcrumbs, scroll and focus
     three/           The glass star in the hero
   content/           All copy, company facts, FAQs and SEO text
-  galaxy/            The backdrop, planets and star formations
+  galaxy/            The particle network, planets and formations
   hooks/             Media query, reduced motion, in-view, scroll progress
   pages/             One folder per route
   sections/          Homepage sections, many reused on inner pages
@@ -85,7 +85,7 @@ Components take their copy from `content/`. Company facts live only in `content/
 
 ## The galaxy
 
-One fixed canvas sits behind every page. It draws a nebula, fixed stars, planets, and one swarm of about 10,000 stars (5,000 on phones) that assembles into 3D shapes as the visitor scrolls.
+One fixed canvas sits behind every page. It draws deep blue light, a network of linked particles, planets, and formations: 3D shapes made of linked nodes that assemble as the visitor scrolls to them.
 
 ```
 <Formation shape="brain" />  ─┐
@@ -94,21 +94,27 @@ One fixed canvas sits behind every page. It draws a nebula, fixed stars, planets
 
 `<Formation>` and `<Planet>` are empty, `aria-hidden` boxes. They register themselves with `stage.ts`, and the engine draws over wherever the box is on screen. Layout stays in CSS, and one WebGL context serves the whole site.
 
-- The swarm belongs to the formation nearest the middle of the screen. With none in view, it spreads out and dims.
-- Star positions are eased on the CPU, so a shape can be interrupted at any moment. On an Intel HD 520 a frame costs about 4ms of script.
-- In shapes with links, such as the brain and globe, some stars travel along the links like signals.
-- Cloud noise is baked once into a texture. The nebula and all four planet surfaces read from it, which keeps shaders small.
+- **The network never moves with the scroll.** An earlier version had stars that stretched into streaks, which was distracting. It drifts in place, and links itself to planets and the mouse pointer.
+- Whatever is nearest the middle of the screen leads. When the lead changes, a pulse spreads from it through the network and recolours it for that section.
+- A formation's particles wait scattered around its place, fly in, and link up. This runs in the vertex shaders, so a frame costs about 2ms of script. It plays again each time the shape comes back into view. When a shape is replaced, as in the industries list, the old one breaks apart.
+- Straight-edged shapes bring their own frame (`wire` in `formations.ts`). For the rest, nodes are spread evenly over the shape and linked to their neighbours.
+- Lines are drawn as thin quads, because WebGL's own lines have jagged edges.
+- Cloud noise is baked once into a texture, which the backdrop and all four planet surfaces read.
 - Pixel density is capped at 1.5 and steps down on slow machines. Drawing stops while the tab is hidden.
-- The engine loads when the browser is idle. Before that, and where there is no usable GPU, a CSS starfield shows.
+- The engine loads when the browser is idle. Before that, and where there is no usable GPU, a CSS gradient shows. If the graphics driver drops the canvas, the gradient covers for it and the engine restarts.
+- Text has a dark halo (`globals.css`), so it stays readable where a particle passes behind it.
 
 | File | Role |
 | --- | --- |
-| `formations.ts` | Builds each shape as points, colours and optional links |
-| `shaders.ts` | GLSL for the five passes |
-| `engine.ts` | Simulation and drawing |
+| `network.ts` | The linked particles behind every page |
+| `constellation.ts` | Turns a shape into nodes, links and signals, and draws it |
+| `formations.ts` | Builds each shape as points and colours, with an optional frame |
+| `shaders.ts` | GLSL for every pass |
+| `gl.ts` | Small WebGL helpers |
+| `engine.ts` | The frame loop |
 | `stage.ts` | What should appear, and where |
 | `anchors.tsx` | `<Formation>`, `<Planet>` and `<RingedPlanet>` |
-| `palette.ts` | Star colours and planet surfaces |
+| `palette.ts` | Particle colours and planet surfaces |
 
 ## The hero star
 
@@ -146,7 +152,7 @@ Tokens in `theme/theme.css` become Tailwind utilities. Each service has an accen
 
 `panel` is a nearly opaque surface for dense content. `glass` lets a planet show through. Neither uses backdrop blur, which would be recomputed over the moving canvas on every frame.
 
-Custom CSS is limited to what utilities cannot express: keyframes, 3D reveals, the range slider and the CSS starfield.
+Custom CSS is limited to what utilities cannot express: keyframes, 3D reveals, the range slider and the CSS sky.
 
 On phones the homepage shortens its long lists to titles. The descriptions remain on the service and industry pages.
 

@@ -48,6 +48,14 @@
     -webkit-font-smoothing: antialiased;
     overflow-x: clip;
   }
+  /* A dark halo keeps text readable where a particle passes behind it. */
+  main,
+  footer {
+    text-shadow:
+      0 0 3px var(--color-ink-950),
+      0 0 6px var(--color-ink-950),
+      0 0 10px var(--color-ink-950);
+  }
   h1,
   h2,
   h3 {

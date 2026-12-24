@@ -30,11 +30,15 @@ export interface Formation {
   points: Float32Array;
   /** Position on the three-stop colour ramp, 0..1. */
   tone: Float32Array;
-  /** Index pairs drawn as links; signals travel along them. */
-  edges?: Uint16Array;
+  /** The shape's own frame. Without one, nodes are picked and linked automatically. */
+  wire?: Wire;
 }
 
 type Point = [x: number, y: number, z: number, tone: number];
+export interface Wire {
+  nodes: Point[];
+  links: [number, number][];
+}
 type Sampler = (random: () => number) => Point;
 
 const TAU = Math.PI * 2;
@@ -130,27 +134,43 @@ const polygon = (corners: [number, number][]) => {
   };
 };
 
-/** Link each of the first `nodes` stars to its nearest neighbours. */
-function linkNeighbours({ points }: Formation, nodes: number, reach: number, perNode = 3) {
-  const pairs: number[] = [];
-  for (let i = 0; i < nodes; i++) {
-    let made = 0;
-    for (let j = i + 1; j < nodes && made < perNode; j++) {
-      const distance = Math.hypot(points[i * 3] - points[j * 3], points[i * 3 + 1] - points[j * 3 + 1], points[i * 3 + 2] - points[j * 3 + 2]);
-      if (distance < reach && distance > reach * 0.25) {
-        pairs.push(i, j);
-        made++;
-      }
-    }
-  }
-  return new Uint16Array(pairs);
+/** Collects a frame from lines and boxes. */
+function frame() {
+  const nodes: Point[] = [];
+  const links: [number, number][] = [];
+  const line = (points: Point[], closed = false) => {
+    const first = nodes.length;
+    nodes.push(...points);
+    for (let i = 1; i < points.length; i++) links.push([first + i - 1, first + i]);
+    if (closed) links.push([first + points.length - 1, first]);
+    return points.map((_, i) => first + i);
+  };
+  const rungs = (a: number[], b: number[]) => a.forEach((node, i) => links.push([node, b[i]]));
+  const block = (cx: number, cy: number, cz: number, w: number, h: number, d: number, tone: number) => {
+    const ring = (y: number) => line([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]): Point => [cx + (x * w) / 2, y, cz + (z * d) / 2, tone]), true);
+    rungs(ring(cy - h / 2), ring(cy + h / 2));
+  };
+  const loop = (count: number, at: (turn: number) => Point) => line(Array.from({ length: count }, (_, i) => at((i / count) * TAU)), true);
+  return { nodes, links, line, rungs, block, loop };
 }
 
 // Shapes -------------------------------------------------------------------
 
 /** Four arms, one for each pillar, around a warm core. */
-const galaxy = (count: number) =>
-  compose(count, [
+function galaxy(count: number): Formation {
+  const { nodes, links, line, rungs } = frame();
+  for (let arm = 0; arm < 4; arm++) {
+    const strand = (offset: number) =>
+      line(
+        Array.from({ length: 17 }, (_, i): Point => {
+          const r = 0.2 + (i / 16) * 0.85;
+          const turn = (arm / 4) * TAU + Math.log(r + 0.12) * 2.5 + offset / (r + 0.25);
+          return [Math.cos(turn) * r, Math.sin(i * 1.7 + arm) * 0.03, Math.sin(turn) * r, Math.min(1, 0.2 + r * 0.7)];
+        }),
+      );
+    rungs(strand(-0.07), strand(0.07));
+  }
+  const cloud = compose(count, [
     [
       0.2,
       (random) => {
@@ -179,6 +199,8 @@ const galaxy = (count: number) =>
       },
     ],
   ]);
+  return { ...cloud, wire: { nodes, links } };
+}
 
 /** Planetary ring; the planet itself has a radius of 0.5 in this space. */
 const ring = (count: number) =>
@@ -243,13 +265,13 @@ function brain(count: number) {
       return [-0.2 - t * 0.12 + Math.cos(turn) * 0.09, -0.24 - t * 0.55, Math.sin(turn) * 0.09, 0.3];
     }],
   ]);
-  shape.edges = linkNeighbours(shape, Math.min(900, Math.floor(count * 0.2)), 0.17, 2);
   return shape;
 }
 
 /** A platform being assembled: most blocks in place, a few still arriving. */
 function cubes(count: number) {
   const parts: [number, Sampler][] = [];
+  const { nodes, links, line, block } = frame();
   const gap = 0.47;
   for (let x = -1; x <= 1; x++)
     for (let y = -1; y <= 1; y++)
@@ -257,10 +279,12 @@ function cubes(count: number) {
         const key = (x + 1) * 9 + (y + 1) * 3 + z + 1;
         const away = [2, 8, 18, 24].includes(key) ? 1.5 : 1;
         if (key === 13) continue;
+        block(x * gap * away, y * gap * away, z * gap * away, 0.37, 0.37, 0.37, 0.35 + (key % 4) * 0.18);
+        if (away > 1) line([[0, 0, 0, 0.1], [x * gap, y * gap, z * gap, 0.6], [x * gap * away, y * gap * away, z * gap * away, 0.9]]);
         parts.push([1, box(x * gap * away, y * gap * away, z * gap * away, 0.37, 0.37, 0.37, (key % 4) * 0.18, 0.78)]);
       }
   parts.push([2.4, box(0, 0, 0, 0.42, 0.42, 0.42, 0.75, 0.6)]);
-  return compose(count, parts);
+  return { ...compose(count, parts), wire: { nodes, links } };
 }
 
 function shield(count: number) {
@@ -433,7 +457,17 @@ function bank(count: number) {
     [1, 0.42],
   ]);
   const columns = [-0.76, -0.38, 0, 0.38, 0.76];
-  return compose(count, [
+  const { nodes, links, line, rungs, block, loop } = frame();
+  const gable = (z: number) => line(([[-1, 0.42], [-0.5, 0.68], [0, 0.94], [0.5, 0.68], [1, 0.42]] as const).map(([x, y]): Point => [x, y, z, 0.9]), true);
+  rungs(gable(0.36), gable(-0.36));
+  block(0, 0.36, 0, 2, 0.1, 0.76, 0.6);
+  for (const x of columns)
+    for (const z of [0.28, -0.28])
+      for (const side of [-0.08, 0.08]) line([-0.6, -0.3, 0, 0.3].map((y): Point => [x + side, y, z, z > 0 ? 0.5 : 0.35]));
+  block(0, -0.65, 0, 1.96, 0.09, 0.8, 0.6);
+  block(0, -0.76, 0, 2.12, 0.1, 0.94, 0.5);
+  loop(12, (turn) => [Math.cos(turn) * 0.14, 0.62 + Math.sin(turn) * 0.14, 0.37, 0.02]);
+  const cloud = compose(count, [
     [0.16, extrude(roof, 0.72, 0.9)],
     [0.1, box(0, 0.36, 0, 2, 0.1, 0.76, 0.5, 0.8)],
     [
@@ -454,10 +488,18 @@ function bank(count: number) {
       },
     ],
   ]);
+  return { ...cloud, wire: { nodes, links } };
 }
 
-const briefcase = (count: number) =>
-  compose(count, [
+function briefcase(count: number): Formation {
+  const { nodes, links, line, rungs, block } = frame();
+  block(0, -0.14, 0, 1.8, 1.16, 0.46, 0.5);
+  const strap = (z: number) => line(Array.from({ length: 9 }, (_, i): Point => [(i / 4 - 1) * 0.9, -0.08 - 0.12 * (1 - (i / 4 - 1) ** 2), z, 0.85]));
+  rungs(strap(0.235), strap(-0.235));
+  const handle = (z: number) => line([[-0.34, 0.44, z, 0.95], [-0.34, 0.66, z, 0.95], [-0.24, 0.76, z, 0.95], [0.24, 0.76, z, 0.95], [0.34, 0.66, z, 0.95], [0.34, 0.44, z, 0.95]]);
+  rungs(handle(0.05), handle(-0.05));
+  block(0, -0.2, 0.26, 0.2, 0.17, 0.06, 0.02);
+  const cloud = compose(count, [
     [0.6, box(0, -0.14, 0, 1.8, 1.16, 0.46, 0.4, 0.55)],
     [0.13, curve((t) => {
       const [x, y] = polygon([[-0.34, 0.44], [-0.34, 0.74], [0.34, 0.74], [0.34, 0.44]])(t * 0.735);
@@ -469,10 +511,26 @@ const briefcase = (count: number) =>
     }],
     [0.11, box(0, -0.2, 0.25, 0.2, 0.17, 0.06, 0, 0.3)],
   ]);
+  return { ...cloud, wire: { nodes, links } };
+}
 
 /** Mortarboard. */
-const cap = (count: number) =>
-  compose(count, [
+function cap(count: number): Formation {
+  const { nodes, links, line, rungs, loop } = frame();
+  const side = 0.96;
+  const board = (y: number) =>
+    line(Array.from({ length: 16 }, (_, i): Point => {
+      const corners = [[side, 0], [0, side], [-side, 0], [0, -side]];
+      const [a, b, f] = [corners[i >> 2], corners[((i >> 2) + 1) % 4], (i % 4) / 4];
+      return [a[0] + (b[0] - a[0]) * f, y, a[1] + (b[1] - a[1]) * f, 0.7];
+    }), true);
+  rungs(board(0.27), board(0.33));
+  const band = (drop: number) => loop(14, (turn) => [Math.cos(turn) * (0.5 + drop * 0.05), 0.25 - drop * (0.44 + 0.1 * Math.cos(turn * 2)), Math.sin(turn) * (0.5 + drop * 0.05), 0.35 + drop * 0.3]);
+  const brow = band(0.5);
+  rungs(band(0.05), brow);
+  rungs(brow, band(1));
+  line([[0, 0.36, 0, 0], [0.35, 0.345, 0.12, 0.02], [0.707, 0.345, 0.24, 0.02], [0.707, 0.05, 0.24, 0.02], [0.707, -0.24, 0.24, 0.02], [0.707, -0.48, 0.24, 0.02]]);
+  const cloud = compose(count, [
     [
       0.5,
       (random) => {
@@ -497,6 +555,8 @@ const cap = (count: number) =>
       return [0.707 + gauss(random) * (0.02 + drop * 0.04), -0.24 - drop * 0.26, 0.24 + gauss(random) * (0.02 + drop * 0.04), 0.02];
     }],
   ]);
+  return { ...cloud, wire: { nodes, links } };
+}
 
 function globe(count: number) {
   const random = createRandom(29);
@@ -508,7 +568,6 @@ function globe(count: number) {
   };
   const hubs = Array.from({ length: 16 }, direction);
   const routes = hubs.map((hub, i) => [hub, hubs[(i * 5 + 3) % hubs.length]]);
-  const per = 26;
   const arc = (route: number, t: number): [number, number, number] => {
     const [a, b] = routes[route];
     const v = a.map((n, i) => n + (b[i] - n) * t);
@@ -516,17 +575,16 @@ function globe(count: number) {
     const lift = 0.86 * (1 + 0.32 * Math.sin(t * Math.PI));
     return [(v[0] / n) * lift, (v[1] / n) * lift, (v[2] / n) * lift];
   };
-  let placed = 0;
-  const shape = compose(count, [
-    [
-      (routes.length * per) / count,
-      () => {
-        const route = Math.floor(placed / per) % routes.length;
-        const t = (placed % per) / (per - 1);
-        placed++;
-        return [...arc(route, t), 0.95] as Point;
-      },
-    ],
+  const { nodes, links, line, rungs, loop } = frame();
+  let below: number[] | undefined;
+  for (let row = -3; row <= 3; row++) {
+    const rise = (row / 3.7) * (Math.PI / 2);
+    const ring = loop(18, (turn) => [Math.cos(turn) * Math.cos(rise) * 0.86, Math.sin(rise) * 0.86, Math.sin(turn) * Math.cos(rise) * 0.86, 0.45]);
+    if (below) rungs(below, ring);
+    below = ring;
+  }
+  for (let route = 0; route < routes.length; route += 2) line(Array.from({ length: 9 }, (_, k): Point => [...arc(route, k / 8), 0.95]));
+  const cloud = compose(count, [
     [
       0.62,
       (next) => {
@@ -547,10 +605,7 @@ function globe(count: number) {
     ],
     [0.14, curve((t) => [Math.cos(t * TAU) * 1.16, Math.sin(t * TAU) * 0.3, Math.sin(t * TAU) * 1.12], 0.007, 0.7)],
   ]);
-  const edges: number[] = [];
-  for (let route = 0; route < routes.length; route++) for (let i = 0; i < per - 1; i++) edges.push(route * per + i, route * per + i + 1);
-  shape.edges = new Uint16Array(edges);
-  return shape;
+  return { ...cloud, wire: { nodes, links } };
 }
 
 function rocket(count: number) {

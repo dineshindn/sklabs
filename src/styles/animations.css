@@ -1,54 +1,70 @@
-/* Scroll reveal: hidden only when JS can reveal it (see index.html). */
+/*
+ * Scroll reveal: content comes into focus as the network links up behind it.
+ * Hidden only when JS can reveal it (see index.html). Phones skip the blur.
+ */
 .js [data-reveal] {
+  --blur: 0px;
   opacity: 0;
-  transform: translate3d(0, 28px, 0);
+  filter: blur(var(--blur));
+  transform: translate3d(0, 32px, 0) scale(0.985);
   transition:
-    opacity 0.9s var(--ease-out-expo),
-    transform 0.9s var(--ease-out-expo);
+    opacity 0.8s ease-out,
+    filter 0.8s ease-out,
+    transform 1s var(--ease-out-expo);
   transition-delay: var(--reveal-delay, 0ms);
 }
-.js [data-reveal='depth'] {
-  transform: perspective(1100px) translate3d(0, 70px, -120px) rotateX(14deg);
-  transform-origin: 50% 100%;
-  transition-duration: 1.2s;
+@media (width >= 48rem) {
+  .js [data-reveal] {
+    --blur: 12px;
+  }
 }
-/* Planets are drawn by the engine, which follows this scale: they arrive from far away. */
+.js [data-reveal='depth'] {
+  transform: translate3d(0, 44px, 0) scale(0.94);
+}
+/* Planets are drawn by the engine, which follows this scale: they grow into place. */
 .js [data-reveal='approach'] {
+  filter: none;
   transform: scale(0.25);
   transition-duration: 1.6s;
 }
 .js [data-reveal='words'] {
   opacity: 1;
+  filter: none;
   transform: none;
 }
 .js [data-reveal][data-shown] {
   opacity: 1;
+  filter: none;
   transform: none;
 }
 
-/* Headline words swing up out of a mask. */
+/* Headline words come into focus one after another. */
 .word {
   display: inline-block;
-  overflow: clip;
-  overflow-clip-margin: 0.16em;
   vertical-align: top;
 }
 .word > span {
   display: inline-block;
-  transform-origin: 0 100%;
-  transition: transform 1s var(--ease-out-expo);
-  transition-delay: calc(var(--word) * 55ms);
+  transition:
+    opacity 0.6s ease-out,
+    filter 0.7s ease-out,
+    transform 0.9s var(--ease-out-expo);
+  transition-delay: calc(var(--word) * 60ms);
 }
 .js [data-reveal='words']:not([data-shown]) .word > span {
-  transform: translate3d(0, 120%, 0) rotate(7deg);
+  opacity: 0;
+  filter: blur(var(--blur));
+  transform: translate3d(0, 0.35em, 0) scale(1.06);
 }
 .words-now .word > span {
-  animation: word-rise 1.1s var(--ease-out-expo) both;
-  animation-delay: calc(var(--word) * 70ms);
+  animation: word-focus 0.9s var(--ease-out-expo) both;
+  animation-delay: calc(var(--word) * 75ms);
 }
-@keyframes word-rise {
+@keyframes word-focus {
   from {
-    transform: translate3d(0, 120%, 0) rotate(7deg);
+    opacity: 0;
+    filter: blur(12px);
+    transform: translate3d(0, 0.35em, 0) scale(1.06);
   }
 }
 
@@ -76,11 +92,8 @@
 /* Shown until the galaxy engine is ready, and where WebGL is missing. */
 .sky {
   background:
-    radial-gradient(1.5px 1.5px at 12% 18%, #dfe8ff, transparent), radial-gradient(1px 1px at 28% 62%, #b9ccff, transparent),
-    radial-gradient(1.5px 1.5px at 41% 31%, #ffffff, transparent), radial-gradient(1px 1px at 56% 78%, #cddaff, transparent),
-    radial-gradient(1.5px 1.5px at 67% 12%, #ffe2b8, transparent), radial-gradient(1px 1px at 79% 47%, #ffffff, transparent),
-    radial-gradient(1.5px 1.5px at 91% 71%, #b9ccff, transparent), radial-gradient(1px 1px at 86% 26%, #dfe8ff, transparent),
-    radial-gradient(60rem 44rem at 74% 40%, rgb(30 80 220 / 0.24), transparent 70%), var(--color-ink-950);
+    radial-gradient(60rem 44rem at 74% 40%, rgb(30 80 220 / 0.24), transparent 70%),
+    radial-gradient(44rem 36rem at 12% 78%, rgb(70 60 220 / 0.14), transparent 70%), var(--color-ink-950);
 }
 
 .page-enter {
@@ -149,6 +162,7 @@
   .js [data-reveal],
   .js [data-reveal='words']:not([data-shown]) .word > span {
     opacity: 1;
+    filter: none;
     transform: none;
   }
   .tilt-card {
@@ -219,6 +233,6 @@
   color: color-mix(
     in oklab,
     var(--color-text) calc(clamp(0, var(--lit) * var(--words) - var(--word), 1) * 100%),
-    #6f7fae
+    #7a8aba
   );
 }

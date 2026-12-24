@@ -10,14 +10,21 @@ export function GalaxyCanvas() {
   const still = useReducedMotion();
   const holder = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
+  /** Times the graphics driver has dropped the canvas. The CSS sky covers for it, and we try again twice. */
+  const [losses, setLosses] = useState(0);
 
   useEffect(() => {
     let stop: (() => void) | undefined;
     let cancelled = false;
+    if (losses > 2) return;
     // A canvas cannot be reused once its context is released, so each run gets its own.
     const canvas = document.createElement('canvas');
     canvas.className = 'size-full';
     holder.current?.append(canvas);
+    const onLost = () => {
+      if (!cancelled) setLosses((count) => count + 1);
+    };
+    canvas.addEventListener('webglcontextlost', onLost);
 
     const load = () =>
       import('./engine').then(({ startGalaxy }) => {
@@ -34,7 +41,7 @@ export function GalaxyCanvas() {
       canvas.remove();
       setReady(false);
     };
-  }, [still]);
+  }, [still, losses]);
 
   return (
     <div aria-hidden className="sky pointer-events-none fixed inset-0 -z-10">

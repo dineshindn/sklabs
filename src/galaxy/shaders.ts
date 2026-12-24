@@ -47,7 +47,7 @@ void main() {
 }`;
 
 /**
- * Four fields of cloud noise, baked once. The nebula and every planet read from
+ * Four fields of cloud noise, baked once. The backdrop and every planet read from
  * this texture, which keeps their own shaders quick to compile and cheap to run.
  */
 export const clouds = {
@@ -62,6 +62,7 @@ void main() {
 }`,
 };
 
+/** Deep blue light with a little cloud in it. It drifts slowly and ignores the scroll. */
 export const backdrop = {
   vertex: fullscreen,
   fragment: `${header}
@@ -69,7 +70,7 @@ in vec2 vUv;
 out vec4 outColor;
 uniform sampler2D uClouds;
 uniform vec2 uView;
-uniform float uScroll;
+uniform float uTime;
 uniform vec3 uInk;
 uniform vec3 uTintA;
 uniform vec3 uTintB;
@@ -78,20 +79,23 @@ uniform vec4 uAura;
 uniform vec3 uAuraColor;
 uniform vec3 uSunColor;
 uniform float uSun;
+float pool(vec2 p, vec2 centre, float size) {
+  float d = length(p - centre) / size;
+  return exp(-d * d);
+}
 void main() {
-  vec2 p = vUv * vec2(uView.x / uView.y, 1.0);
-  vec2 bend = (texture(uClouds, p * 0.5 + 0.2).ga - 0.5) * 0.16;
-  vec3 near = texture(uClouds, p * 0.3 + bend + vec2(0.0, -uScroll * 0.00016)).rgb;
-  vec3 far = texture(uClouds, p.yx * 0.22 - bend + vec2(0.4, -uScroll * 0.00007)).rgb;
-  float gas = smoothstep(0.34, 0.78, near.r);
-  float veil = smoothstep(0.34, 0.76, far.g);
-  float lane = 1.0 - smoothstep(0.42, 0.7, near.b) * 0.45;
+  float aspect = uView.x / uView.y;
+  vec2 p = vUv * vec2(aspect, 1.0);
+  float cloud = texture(uClouds, p * 0.22 + vec2(uTime * 0.0012, 0.2)).r;
+  float soft = 0.7 + cloud * 0.6;
+  // On a narrow screen the pools shrink, so there is still darkness around them.
+  float fit = mix(0.5, 1.0, smoothstep(0.4, 1.4, aspect));
   vec3 color = uInk;
-  color += uTintA * gas * 0.2 * lane;
-  color += uTintB * veil * 0.15 * lane;
+  color += uTintA * pool(p, vec2(aspect * (0.74 + 0.05 * sin(uTime * 0.07)), 0.6 + 0.08 * cos(uTime * 0.09)), 0.62 * fit) * 0.24 * fit * soft;
+  color += uTintB * pool(p, vec2(aspect * (0.12 + 0.05 * cos(uTime * 0.06)), 0.22 + 0.07 * sin(uTime * 0.08)), 0.55 * fit) * 0.12 * soft;
   vec2 pixel = vec2(vUv.x, 1.0 - vUv.y) * uView;
   float reach = length(pixel - uAura.xy) / max(uAura.z, 1.0);
-  color += uAuraColor * exp(-reach * reach * 2.2) * 0.2 * uAura.w * (0.55 + near.r);
+  color += uAuraColor * exp(-reach * reach * 1.6) * 0.16 * uAura.w * soft;
   color += uSunColor * (exp(-reach * 7.0) * 0.8 + exp(-reach * 2.6) * 0.08) * uAura.w * uSun;
   // Fine grain hides the banding a dark gradient would show.
   color += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
@@ -99,31 +103,74 @@ void main() {
 }`,
 };
 
-/** Fixed stars. Each is a pair of vertices, so a fast scroll can stretch it into a streak. */
-export const stars = {
+/** The network's particles: plain dots, or larger nodes inside a faint disc. */
+export const networkDots = {
   vertex: `${header}${pixelToClip}
-in vec3 aStar;
-in float aEnd;
-uniform float uScroll;
-uniform float uSpeed;
-uniform float uTime;
+in vec2 aPosition;
+in vec2 aShape;
+in vec3 aColor;
 uniform float uDpr;
-out float vAlpha;
+out vec3 vColor;
+out float vHalo;
+out float vSize;
 void main() {
-  float depth = aStar.z;
-  float span = uView.y + 80.0;
-  float y = mod(aStar.y * span - uScroll * depth * 0.32, span) - 40.0;
-  y += aEnd * uSpeed * depth;
-  gl_Position = toClip(vec2(aStar.x * uView.x, y));
-  gl_PointSize = (0.7 + depth * depth * 1.7) * uDpr;
-  float twinkle = 0.75 + 0.25 * sin(uTime * (0.5 + depth) + aStar.x * 90.0);
-  vAlpha = (0.12 + depth * 0.5) * twinkle * (1.0 - aEnd * 0.9);
+  gl_Position = toClip(aPosition);
+  vSize = max(2.0, aShape.x * uDpr);
+  gl_PointSize = vSize;
+  vHalo = aShape.y;
+  vColor = aColor;
 }`,
   fragment: `${header}
-in float vAlpha;
+in vec3 vColor;
+in float vHalo;
+in float vSize;
 out vec4 outColor;
 void main() {
-  outColor = vec4(vec3(0.8, 0.88, 1.0) * vAlpha, 0.0);
+  float d = length(gl_PointCoord - 0.5) * 2.0;
+  float soft = 2.0 / vSize;
+  float plain = smoothstep(1.0, 0.25, d);
+  float node = smoothstep(0.22 + soft, 0.22 - soft, d) + 0.2 * smoothstep(1.0, 1.0 - soft * 2.0, d);
+  outColor = vec4(vColor * mix(plain, node, vHalo), 0.0);
+}`,
+};
+
+/** A smooth hairline as a thin quad, since GL lines have jagged edges. */
+const hairline = `
+out float vAcross;
+vec2 widen(vec2 from, vec2 to, float dpr) {
+  float side = float(gl_VertexID / 2) * 2.0 - 1.0;
+  vec2 along = to - from;
+  vec2 across = vec2(-along.y, along.x) / max(length(along), 1e-3);
+  float reach = 0.5 + 1.0 / dpr;
+  vAcross = side * reach * dpr;
+  return (gl_VertexID % 2 == 0 ? from : to) + across * side * reach;
+}
+`;
+const hairlineFragment = `
+in float vAcross;
+uniform float uDpr;
+float hair() {
+  return clamp(0.5 * uDpr + 0.5 - abs(vAcross), 0.0, 1.0);
+}
+`;
+
+export const networkLines = {
+  vertex: `${header}${pixelToClip}${hairline}
+in vec2 aFrom;
+in vec3 aFromColor;
+in vec2 aTo;
+in vec3 aToColor;
+uniform float uDpr;
+out vec3 vColor;
+void main() {
+  gl_Position = toClip(widen(aFrom, aTo, uDpr));
+  vColor = gl_VertexID % 2 == 0 ? aFromColor : aToColor;
+}`,
+  fragment: `${header}${hairlineFragment}
+in vec3 vColor;
+out vec4 outColor;
+void main() {
+  outColor = vec4(vColor * hair(), 0.0);
 }`,
 };
 
@@ -134,30 +181,116 @@ vec3 rampColor(float t) {
 }
 `;
 
-/** Formation stars and, with the same buffer, the links between them. */
-export const particles = {
-  vertex: `${header}${pixelToClip}${ramp}
-in vec2 aPosition;
+/**
+ * Where a formation's particle is right now. It waits scattered around the
+ * shape, then flies in along a curve; `locked` tells how far it has settled.
+ */
+const flight = `
+/** Centre in pixels and size. */
+uniform vec3 uPlace;
+/** Yaw, pitch, roll. */
+uniform vec3 uTurn;
+/** Age in seconds, how far it has broken apart, radius that hides what is behind. */
+uniform vec3 uLife;
+struct Spot {
+  vec2 pixel;
+  float depth;
+  float locked;
+  float light;
+};
+Spot fly(vec3 home, vec4 seed) {
+  float t = clamp((uLife.x - seed.w * 0.7) / 1.25, 0.0, 1.0);
+  float locked = 1.0 - pow(1.0 - t, 4.0);
+  float cy = cos(uTurn.x), sy = sin(uTurn.x);
+  float cx = cos(uTurn.y), sx = sin(uTurn.y);
+  float cz = cos(uTurn.z), sz = sin(uTurn.z);
+  vec3 p = vec3(home.x * cy + home.z * sy, home.y, home.z * cy - home.x * sy);
+  p = vec3(p.x, p.y * cx - p.z * sx, p.z * cx + p.y * sx);
+  p = vec3(p.x * cz - p.y * sz, p.y * cz + p.x * sz, p.z);
+  float swirl = (1.0 - locked) * 1.3;
+  vec2 away = mat2(cos(swirl), sin(swirl), -sin(swirl), cos(swirl)) * seed.xy;
+  p = mix(vec3(away, seed.z), p, locked);
+  p += vec3(seed.xy, seed.z) * uLife.y * uLife.y * 0.5;
+  float depth = 3.6 / (3.6 - p.z);
+  Spot spot;
+  spot.pixel = uPlace.xy + vec2(p.x, -p.y) * uPlace.z * depth;
+  spot.depth = depth;
+  spot.locked = locked;
+  bool hidden = uLife.z > 0.0 && p.z < 0.0 && length(p.xy) * depth < uLife.z;
+  spot.light = hidden ? 0.0 : (0.55 + p.z * 0.4) * smoothstep(0.0, 0.25, uLife.x) * (1.0 - uLife.y);
+  return spot;
+}
+`;
+
+/** A formation's nodes and dust. */
+export const shapeDots = {
+  vertex: `${header}${pixelToClip}${ramp}${flight}
+in vec3 aHome;
+in vec4 aSeed;
+/** Size, brightness, tone. */
 in vec3 aLook;
 uniform float uDpr;
-uniform float uLink;
+uniform float uTime;
 out vec3 vColor;
 void main() {
-  gl_Position = toClip(aPosition);
-  gl_PointSize = max(1.0, aLook.x * uDpr);
-  vColor = rampColor(aLook.z) * aLook.y * uLink;
+  Spot spot = fly(aHome, aSeed);
+  gl_Position = toClip(spot.pixel);
+  float node = step(4.0, aLook.x);
+  // Small shapes need smaller nodes, but slightly larger dust.
+  float scale = mix(min(1.3, 0.75 + 90.0 / uPlace.z), clamp(uPlace.z / 260.0, 0.6, 1.1), node);
+  gl_PointSize = max(1.5, aLook.x * spot.depth * uDpr * scale);
+  float twinkle = 0.84 + 0.16 * sin(uTime * (1.0 + aSeed.w * 2.0) + aSeed.x * 40.0);
+  float waiting = mix(0.35 + 0.35 * node, 1.0, spot.locked);
+  vColor = (rampColor(aLook.z) + node * 0.25) * aLook.y * spot.light * twinkle * waiting * 1.25;
 }`,
   fragment: `${header}
 in vec3 vColor;
-uniform float uSoft;
 out vec4 outColor;
 void main() {
-  float falloff = 1.0;
-  if (uSoft > 0.5) {
-    float d = length(gl_PointCoord - 0.5) * 2.0;
-    falloff = smoothstep(1.0, 0.1, d);
+  float d = length(gl_PointCoord - 0.5) * 2.0;
+  outColor = vec4(vColor * smoothstep(1.0, 0.15, d), 0.0);
+}`,
+};
+
+/** The links between a formation's nodes and, drawn as points, the signals that run along them. */
+export const shapeLinks = {
+  vertex: `${header}${pixelToClip}${ramp}${flight}${hairline}
+in vec3 aFrom;
+in vec4 aFromSeed;
+in vec3 aTo;
+in vec4 aToSeed;
+in float aTone;
+in float aPhase;
+uniform float uDpr;
+uniform float uTime;
+uniform float uSignal;
+out vec3 vColor;
+void main() {
+  Spot a = fly(aFrom, aFromSeed);
+  Spot b = fly(aTo, aToSeed);
+  float formed = min(a.locked, b.locked);
+  if (uSignal > 0.5) {
+    float along = fract(uTime * 0.55 + aPhase);
+    gl_Position = toClip(mix(a.pixel, b.pixel, along));
+    gl_PointSize = 6.0 * a.depth * uDpr;
+    vAcross = 0.0;
+    vColor = vec3(0.8, 0.92, 1.0) * sin(along * 3.14159) * formed * min(a.light, b.light) * 1.6;
+    return;
   }
-  outColor = vec4(vColor * falloff, 0.0);
+  gl_Position = toClip(widen(a.pixel, b.pixel, uDpr));
+  gl_PointSize = 1.0;
+  float light = gl_VertexID % 2 == 0 ? a.light : b.light;
+  // Links stay faint while particles are on their way and flash as they lock.
+  float flash = smoothstep(0.75, 0.96, formed) * (1.0 - smoothstep(0.96, 1.0, formed));
+  vColor = rampColor(aTone) * light * (0.06 + 0.62 * smoothstep(0.5, 1.0, formed) + flash * 0.9);
+}`,
+  fragment: `${header}${hairlineFragment}
+in vec3 vColor;
+uniform float uSignal;
+out vec4 outColor;
+void main() {
+  float light = uSignal > 0.5 ? smoothstep(1.0, 0.1, length(gl_PointCoord - 0.5) * 2.0) : hair();
+  outColor = vec4(vColor * light, 0.0);
 }`,
 };
 

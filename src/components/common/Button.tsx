@@ -6,7 +6,7 @@ import { cx } from '@/utils/helpers';
 type Variant = 'primary' | 'outline' | 'white';
 
 const base =
-  'group/btn relative inline-flex min-h-13 items-center justify-center gap-2.5 rounded-full px-7 py-3 text-base font-semibold leading-tight ' +
+  'group/btn relative inline-flex min-h-13 items-center justify-center gap-2.5 rounded-full px-7 py-3 text-base font-semibold leading-tight [text-shadow:none] ' +
   'transition-[background-color,border-color,color,transform,box-shadow] duration-300 ease-out-expo active:scale-[0.98] ' +
   'disabled:pointer-events-none disabled:opacity-60';
 
